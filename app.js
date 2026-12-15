@@ -46,6 +46,34 @@ function renderRows(container, rows) {
   }
 }
 
+function charges(session, now) {
+  const away = session.away;
+  const elapsed = away ? Math.max(0, Math.min(now, session.end) - away.freeUntil) : 0;
+  const billable = (session.billable || 0) + elapsed;
+  const loss = Math.min(session.deposit, Math.floor(billable / 1000 * session.rate / 60));
+  return { billable, loss };
+}
+
+function trackFocus() {
+  const active = state.active;
+  if (!active) return;
+  const now = Date.now();
+  const absent = document.hidden || !document.hasFocus();
+  if (now < active.end && absent !== Boolean(active.away)) {
+    const next = { ...active };
+    if (absent) {
+      const freeUntil = active.passEnd > now ? active.passEnd : now + 30000;
+      next.away = { start: now, freeUntil };
+    } else {
+      next.billable = charges(active, now).billable;
+      next.breaks = [...(active.breaks || []), { ...active.away, returned: now }];
+      delete next.away;
+    }
+    save({ ...state, active: next });
+  }
+  tick(true);
+}
+
 function renderHome() {
   const active = state.active;
   const current = active || goal;
@@ -66,15 +94,25 @@ function renderHome() {
   byId('time').textContent = clock(seconds);
   byId('time').style.setProperty('--size', Math.min(46, 235 / clock(seconds).length) + 'px');
   document.querySelector('.timer').style.setProperty('--progress', (1 - seconds / total) * 100 + '%');
-  byId('balance').textContent = money(current.deposit);
+  const { loss } = charges(current, now);
+  byId('balance').textContent = money(current.deposit - loss);
+  byId('deducted').textContent = money(loss);
   byId('rateDisplay').textContent = money(current.rate);
   byId('start').hidden = !!active;
   byId('stop').hidden = byId('pass').hidden = !active;
   byId('pass').disabled = !!active?.passEnd;
   byId('pass').textContent = active?.passEnd ? '긴급 이탈권 사용 완료 · 0회 남음' : '긴급 이탈권 사용 · 1회 남음';
   const grace = Math.ceil(((active?.passEnd || 0) - now) / 1000);
-  byId('notice').textContent = grace > 0 ? '긴급 이탈 가능 시간  ' + clock(grace)
-    : active ? '집중 시간이 끝날 때까지 이 화면을 열어 두세요.' : '등록에서 집중 목표를 변경할 수 있어요.';
+  let notice = '등록에서 집중 목표를 변경할 수 있어요.';
+  if (active?.away) {
+    const free = Math.ceil((active.away.freeUntil - now) / 1000);
+    notice = free > 0 ? '화면 이탈 중 · 차감까지 ' + clock(free)
+      : loss >= current.deposit ? '남은 보증금이 없어요.' : '보증금 차감 중 · 이 창을 클릭하면 멈춰요.';
+  } else if (active) {
+    notice = grace > 0 ? '긴급 이탈 가능 시간  ' + clock(grace)
+      : '다른 탭이나 창으로 이동하면 30초 후부터 초 단위로 차감돼요.';
+  }
+  byId('notice').textContent = notice;
 }
 
 function show(name) {
@@ -106,7 +144,8 @@ function finish(status) {
   const active = state.active;
   if (!active) return;
   const date = new Date().toLocaleDateString('sv-SE');
-  const record = { ...active, status, date };
+  const { loss } = charges(active, Date.now());
+  const record = { ...active, status, date, loss, balance: active.deposit - loss };
   if (!save({ active: null, history: [record, ...state.history] })) return;
   const messages = {
     성공: ['✓', '집중 성공', '목표 시간을 채웠어요.'],
@@ -118,7 +157,8 @@ function finish(status) {
   byId('result-title').textContent = title;
   byId('summary').textContent = summary;
   byId('goal').textContent = active.minutes + '분';
-  byId('amount').textContent = money(active.deposit);
+  byId('totalLoss').textContent = money(loss);
+  byId('amount').textContent = money(record.balance);
   show('result');
 }
 
@@ -126,7 +166,7 @@ function tick(restored = false) {
   const active = state.active;
   if (!active) return;
   if (Date.now() >= active.end) {
-    finish(restored || document.hidden ? '미확인' : '성공');
+    finish(restored || document.hidden || active.away ? '미확인' : '성공');
   } else if (screen === 'home') renderHome();
 }
 
@@ -161,9 +201,11 @@ byId('pass').onclick = () => {
 };
 renderRows(byId('records'), sampleSessions);
 show(goal || state.active ? 'home' : 'register');
-tick(true);
+trackFocus();
 setInterval(tick, 500);
-document.addEventListener('visibilitychange', () => tick(true));
+document.addEventListener('visibilitychange', trackFocus);
+window.addEventListener('blur', trackFocus);
+window.addEventListener('focus', trackFocus);
 window.addEventListener('storage', event => {
   if (event.key === sessionKey || event.key === settingsKey) location.reload();
 });
