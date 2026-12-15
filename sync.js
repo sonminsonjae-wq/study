@@ -41,7 +41,13 @@ async function updateHistory() {
     return true;
   } catch (error) {
     console.error('Supabase sync failed', error.message);
-    message.textContent = '기기 기록을 표시합니다. 목록을 다시 열면 동기화를 재시도합니다.';
+    const reasons = {
+      anonymous_provider_disabled: 'Supabase에서 익명 로그인을 켜 주세요.',
+      PGRST205: 'Supabase에 focus_sessions 테이블을 만들어 주세요.',
+      '42501': 'focus_sessions 테이블의 접근 권한을 확인해 주세요.'
+    };
+    const reason = reasons[error.code] || '프로젝트 주소와 공개 키, 네트워크 연결을 확인해 주세요.';
+    message.textContent = '기기에만 저장됨 · ' + reason;
     return false;
   }
 }
