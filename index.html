@@ -4,31 +4,45 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>집중 보증금</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
   <script src="data.js" defer></script>
   <script src="config.js" defer></script>
   <script src="sync.js" defer></script>
-  <script src="app.js?v=2" defer></script>
+  <script src="app.js?v=3" defer></script>
 </head>
 <body>
   <main class="card">
-    <header><strong>집중 보증금</strong><span id="status"></span></header>
+    <header><strong>집중 보증금</strong>
+    <nav aria-label="화면 이동">
+      <button type="button" data-screen="home">홈</button>
+      <button type="button" data-screen="register">등록</button>
+      <button type="button" data-screen="list">목록</button>
+    </nav>
+      <span id="status"></span></header>
     <aside id="focusAlert" hidden><strong id="focusState" role="status"></strong><div id="focusDetail"></div></aside>
     <section id="home" aria-labelledby="home-title">
       <div class="timer">
-        <div><h1 id="home-title">남은 집중 시간</h1><strong id="time"></strong></div>
+        <h1 id="home-title">남은 집중 시간</h1>
+        <strong id="time">--:--</strong>
+        <span class="goal" id="duration">목표 미설정</span>
       </div>
-      <dl class="metrics">
-        <div><dt>남은 보증금</dt><dd id="balance"></dd></div>
-        <div><dt>분당 차감액</dt><dd id="rateDisplay"></dd></div>
-        <div><dt>누적 이탈 차감액</dt><dd id="deducted">0원</dd></div>
-      </dl>
-      <p class="notice" id="notice"></p>
-      <button class="primary" id="start">집중 시작</button>
-      <button class="primary" id="pass">긴급 이탈권 사용 · 1회 남음</button>
-      <button class="text-button" id="stop">중도 종료</button>
+      <div class="glass">
+        <div class="panel">
+          <dl class="metrics">
+            <div class="amount"><dt>남은 보증금</dt><dd id="balance"></dd></div>
+            <div><dt>누적 차감액</dt><dd id="deducted">0원</dd></div>
+            <div><dt>분당 차감액</dt><dd id="rateDisplay"></dd></div>
+          </dl>
+          <p id="notice"></p>
+        </div>
+        <div class="actions">
+          <button class="primary" id="start">집중 시작</button>
+          <button class="primary" id="pass">긴급 이탈권 · 1회</button>
+          <button id="stop">중도 종료</button>
+        </div>
+      </div>
     </section>
-    <section id="result" aria-labelledby="result-title" hidden>
+    <section id="result" class="glass" aria-labelledby="result-title" hidden>
       <div class="result">
         <span id="symbol" class="result-icon" aria-hidden="true"></span>
         <h1 id="result-title"></h1>
@@ -43,19 +57,25 @@
       <button class="text-button" data-screen="register">설정으로 돌아가기</button>
     </section>
     <section id="register" aria-labelledby="register-title" hidden>
-      <h1 id="register-title">집중 목표 설정</h1>
-      <p class="intro">다음에도 이 설정으로 시작할 수 있어요.</p>
-      <form id="settings">
+      <div class="timer setup">
+        <h1 id="register-title">집중 목표 설정</h1>
+        <strong id="preview">--:--</strong>
+        <span class="goal">목표 시간 미리보기</span>
+      </div>
+      <form class="glass" id="settings">
+        <div class="panel">
         <label for="deposit">가상 보증금</label>
         <div class="field"><input id="deposit" type="number" inputmode="numeric" min="1" required placeholder="직접 입력"><span>원</span></div>
         <label for="minutes">집중 시간</label>
         <div class="field"><input id="minutes" type="number" inputmode="numeric" min="1" required placeholder="직접 입력"><span>분</span></div>
         <label for="rate">분당 차감액</label>
         <div class="field"><input id="rate" type="number" inputmode="numeric" min="1" required placeholder="직접 입력"><span>원 / 분</span></div>
+        <p>다음에도 이 설정으로 시작할 수 있어요.</p>
+        </div>
         <button class="primary" type="submit">저장하고 집중 시작</button>
       </form>
     </section>
-    <section id="list" aria-labelledby="list-title" hidden>
+    <section id="list" class="glass" aria-labelledby="list-title" hidden>
       <div class="result">
         <span class="result-icon" aria-hidden="true">✓</span>
         <h1 id="list-title">집중 기록</h1>
@@ -66,11 +86,7 @@
       <ul class="records" id="records"></ul>
       <button class="primary" type="button" data-screen="home">홈으로 돌아가기</button>
     </section>
-    <nav aria-label="화면 이동">
-      <button type="button" data-screen="home">홈</button>
-      <button type="button" data-screen="register">등록</button>
-      <button type="button" data-screen="list">목록</button>
-    </nav>
+
   </main>
 </body>
 </html>

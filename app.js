@@ -138,6 +138,19 @@ function renderFocusAlert() {
   if (active && screen === 'home') byId('status').textContent = away ? '이탈 중' : '집중 중';
 }
 
+function displayTime(element, seconds) {
+  const text = seconds ? clock(seconds) : '--:--';
+  element.textContent = text;
+  element.style.setProperty('--digits', text.length);
+}
+
+function previewGoal() {
+  const minutes = byId('minutes');
+  displayTime(byId('preview'), minutes.validity.valid ? minutes.valueAsNumber * 60 : 0);
+}
+
+byId('minutes').addEventListener('input', previewGoal);
+
 function renderHome() {
   const active = state.active;
   const current = active || goal;
@@ -155,31 +168,39 @@ function renderHome() {
   const total = current.minutes * 60;
   const seconds = active ? Math.max(0, Math.ceil((active.end - now) / 1000)) : total;
   byId('home-title').textContent = active ? '남은 집중 시간' : '목표 집중 시간';
-  byId('time').textContent = clock(seconds);
-  byId('time').style.setProperty('--size', Math.min(46, 235 / clock(seconds).length) + 'px');
+  displayTime(byId('time'), seconds);
+  byId('duration').textContent = '목표 ' + current.minutes + '분';
   document.querySelector('.timer').style.setProperty('--progress', (1 - seconds / total) * 100 + '%');
   const { loss } = charges(current, now);
-  byId('balance').textContent = money(current.deposit - loss);
+  const balance = money(current.deposit - loss);
+  if (byId('balance').textContent !== balance) {
+    byId('balance').textContent = balance;
+    if (active?.away && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      byId('balance').animate([{ transform: 'translateY(-4px)' }, { transform: 'none' }], 260);
+    }
+  }
   byId('deducted').textContent = money(loss);
   const perSecond = (current.rate / 60).toLocaleString('ko-KR', { maximumFractionDigits: 2 });
-  byId('rateDisplay').textContent = money(current.rate) + ' (초당 ' + perSecond + '원)';
+  byId('rateDisplay').textContent = money(current.rate);
   byId('start').hidden = !!active;
   byId('stop').hidden = byId('pass').hidden = !active;
   byId('pass').disabled = !!active?.passEnd;
-  byId('pass').textContent = active?.passEnd ? '긴급 이탈권 사용 완료 · 0회 남음' : '긴급 이탈권 사용 · 1회 남음';
+  byId('pass').textContent = active?.passEnd ? '이탈권 사용 완료' : '긴급 이탈권 · 1회';
   const grace = Math.ceil(((active?.passEnd || 0) - now) / 1000);
   let notice = '등록에서 집중 목표를 변경할 수 있어요.';
   if (active?.away) {
     notice = '이 창을 클릭하면 집중이 재개돼요.';
   } else if (active) {
     notice = grace > 0 ? '긴급 이탈 가능 시간  ' + clock(grace)
-      : '다른 탭이나 창으로 이동하면 30초 후부터 초 단위로 차감돼요.';
+      : '화면을 떠나면 30초 후부터 초당 ' + perSecond + '원씩 차감돼요.';
   }
   byId('notice').textContent = notice;
 }
 
 function show(name) {
   screen = name;
+  if (name === 'register') previewGoal();
+  document.body.classList.toggle('success', name === 'result' && state.history[0]?.status === '성공');
   const titles = { home: state.active ? '집중 중' : '준비', register: '설정', list: '기록', result: state.history[0]?.status };
   for (const section of document.querySelectorAll('section')) section.hidden = section.id !== name;
   for (const tab of document.querySelectorAll('nav button')) {
@@ -196,7 +217,7 @@ function show(name) {
   }
   const heading = byId(name + '-title');
   heading.tabIndex = -1;
-  heading.focus();
+  heading.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
 
@@ -287,6 +308,7 @@ window.addEventListener('storage', event => {
   if (event.key === settingsKey) {
     goal = read(settingsKey);
     for (const field of fields) form.elements[field].value = goal?.[field] ?? '';
+    previewGoal();
     if (screen === 'home') renderHome();
   }
   if (event.key !== sessionKey) return;
