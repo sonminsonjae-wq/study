@@ -126,7 +126,10 @@ function show(name) {
   }
   byId('status').textContent = titles[name];
   if (name === 'home') renderHome();
-  if (name === 'list') renderRows(byId('history'), state.history);
+  if (name === 'list') {
+    renderRows(byId('history'), state.history);
+    syncHistory();
+  }
   const heading = byId(name + '-title');
   heading.tabIndex = -1;
   heading.focus();
@@ -146,6 +149,7 @@ function finish(status) {
   const date = new Date().toLocaleDateString('sv-SE');
   const { loss } = charges(active, Date.now());
   const record = { ...active, status, date, loss, balance: active.deposit - loss };
+  if (cloudEnabled) Object.assign(record, { id: crypto.randomUUID(), pending: true });
   if (!save({ active: null, history: [record, ...state.history] })) return;
   const messages = {
     성공: ['✓', '집중 성공', '목표 시간을 채웠어요.'],
@@ -160,6 +164,7 @@ function finish(status) {
   byId('totalLoss').textContent = money(loss);
   byId('amount').textContent = money(record.balance);
   show('result');
+  syncHistory();
 }
 
 function tick(restored = false) {

@@ -6,6 +6,8 @@
   <title>집중 보증금</title>
   <link rel="stylesheet" href="style.css">
   <script src="data.js" defer></script>
+  <script src="config.js" defer></script>
+  <script src="sync.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -56,6 +58,7 @@
       <div class="result">
         <span class="result-icon" aria-hidden="true">✓</span>
         <h1 id="list-title">집중 기록</h1>
+        <p id="syncStatus" role="status" hidden></p>
         <ul class="records" id="history"></ul>
         <h2>샘플 기록</h2>
       </div>
