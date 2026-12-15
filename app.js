@@ -16,6 +16,18 @@ function read(key) {
 let goal = read(settingsKey);
 let state = read(sessionKey) || { active: null, history: [] };
 let screen;
+const tabId = crypto.randomUUID();
+const ownerKey = 'focus-active-tab';
+let blurTimer;
+let blurredAt;
+
+function claimFocus() {
+  localStorage.setItem(ownerKey, tabId);
+}
+
+function ownsFocus() {
+  return localStorage.getItem(ownerKey) === tabId;
+}
 
 function save(next) {
   try {
@@ -54,11 +66,31 @@ function charges(session, now) {
   return { billable, loss };
 }
 
+// Only the last focused tab may start an absence. Storage events only update the UI.
 function trackFocus() {
+  clearTimeout(blurTimer);
+  if (document.hidden || !document.hasFocus()) {
+    if (!state.active || !ownsFocus()) return;
+    blurredAt ??= Date.now();
+    if (document.hidden) confirmAbsence();
+    else blurTimer = setTimeout(confirmAbsence, 300);
+    return;
+  }
+  blurredAt = null;
+  if (!state.active) return;
+  claimFocus();
+  updateAbsence(false, Date.now());
+}
+
+function confirmAbsence() {
+  if (!ownsFocus() || (!document.hidden && document.hasFocus())) return;
+  updateAbsence(true, blurredAt);
+}
+
+function updateAbsence(absent, now) {
   const active = state.active;
   if (!active) return;
-  const now = Date.now();
-  const absent = document.hidden || !document.hasFocus();
+
   if (now < active.end && absent !== Boolean(active.away)) {
     const next = { ...active };
     if (absent) {
@@ -172,7 +204,11 @@ function start() {
   if (state.active) return;
   if (!goal) return show('register');
   const active = { ...goal, end: Date.now() + goal.minutes * 60000 };
-  if (save({ ...state, active })) show('home');
+  if (save({ ...state, active })) {
+    claimFocus();
+    blurredAt = null;
+    show('home');
+  }
 }
 
 function finish(status) {
@@ -203,7 +239,8 @@ function tick(restored = false) {
   const active = state.active;
   if (!active) return;
   if (Date.now() >= active.end) {
-    finish(restored || document.hidden || active.away ? '미확인' : '성공');
+    if (!ownsFocus()) return;
+    finish(restored || document.hidden || active.away || !document.hasFocus() ? '미확인' : '성공');
   } else {
     renderFocusAlert();
     if (screen === 'home') renderHome();
@@ -241,11 +278,27 @@ byId('pass').onclick = () => {
 };
 renderRows(byId('records'), sampleSessions);
 show(goal || state.active ? 'home' : 'register');
-trackFocus();
+if (!document.hidden && document.hasFocus()) trackFocus();
 setInterval(tick, 500);
 document.addEventListener('visibilitychange', trackFocus);
 window.addEventListener('blur', trackFocus);
 window.addEventListener('focus', trackFocus);
 window.addEventListener('storage', event => {
-  if (event.key === sessionKey || event.key === settingsKey) location.reload();
+  if (event.key === settingsKey) {
+    goal = read(settingsKey);
+    for (const field of fields) form.elements[field].value = goal?.[field] ?? '';
+    if (screen === 'home') renderHome();
+  }
+  if (event.key !== sessionKey) return;
+  const previous = state.active;
+  state = read(sessionKey) || { active: null, history: [] };
+  if (previous?.end !== state.active?.end) {
+    clearTimeout(blurTimer);
+    blurredAt = null;
+    show('home');
+    return;
+  }
+  renderFocusAlert();
+  if (screen === 'home') renderHome();
+  if (screen === 'list') renderRows(byId('history'), state.history);
 });
