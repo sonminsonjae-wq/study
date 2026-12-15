@@ -94,3 +94,19 @@ nav [aria-current] { background: #ebf1ff; color: var(--blue); font-weight: 700; 
 button:disabled { opacity: .6; cursor: default; }
 #again { margin-top: 24px; }
 h2 { text-align: left; margin: 24px 0 0; font-size: 16px; color: var(--muted); }
+#focusAlert {
+  margin-top: 16px;
+  padding: 12px;
+  text-align: center;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+  background: #e5f7ef;
+  color: #116346;
+}
+#focusState { font-size: 19px; }
+#focusDetail { margin-top: 4px; font-size: 15px; word-break: keep-all; }
+[data-focus="away"] #focusAlert { background: #fff1d5; color: #884400; }
+[data-focus="charging"] #focusAlert { background: #ffe6e6; color: #a41d2b; }
+[data-focus="away"] .timer { --blue: #d98200; color: #884400; }
+[data-focus="charging"] .timer { --blue: #d62939; color: #a41d2b; }
+[data-focus="charging"] #balance, [data-focus="charging"] #deducted { color: #b51d30; }

@@ -50,7 +50,7 @@ function charges(session, now) {
   const away = session.away;
   const elapsed = away ? Math.max(0, Math.min(now, session.end) - away.freeUntil) : 0;
   const billable = (session.billable || 0) + elapsed;
-  const loss = Math.min(session.deposit, Math.floor(billable / 1000 * session.rate / 60));
+  const loss = Math.min(session.deposit, Math.floor(Math.floor(billable / 1000) * session.rate / 60));
   return { billable, loss };
 }
 
@@ -65,13 +65,45 @@ function trackFocus() {
       const freeUntil = active.passEnd > now ? active.passEnd : now + 30000;
       next.away = { start: now, freeUntil };
     } else {
-      next.billable = charges(active, now).billable;
-      next.breaks = [...(active.breaks || []), { ...active.away, returned: now }];
+      const { billable, loss } = charges(active, now);
+      next.billable = billable;
+      const deducted = loss - charges(active, active.away.start).loss;
+      next.breaks = [...(active.breaks || []), { ...active.away, returned: now, deducted }];
       delete next.away;
     }
     save({ ...state, active: next });
   }
   tick(true);
+}
+
+function renderFocusAlert() {
+  const active = state.active;
+  const last = active?.breaks?.at(-1);
+  const away = active?.away;
+  const now = Date.now();
+  const free = away ? Math.ceil((away.freeUntil - now) / 1000) : 0;
+  let mode = '';
+  let title = '';
+  let detail = '';
+  if (away) {
+    mode = free > 0 ? 'away' : 'charging';
+    title = '집중 끊김 감지';
+    const loss = charges(active, now).loss;
+    if (free > 0) detail = '차감까지 ' + clock(free);
+    else if (loss >= active.deposit) detail = '남은 보증금 0원';
+    else detail = '차감 중 · 잔액 ' + money(active.deposit - loss);
+  } else if (last) {
+    mode = 'returned';
+    title = '집중 재개 · 이탈 ' + active.breaks.length + '회';
+    detail = '최근 이탈 ' + clock(Math.floor((last.returned - last.start) / 1000));
+    if (last.deducted != null) detail += ' · ' + money(last.deducted) + ' 차감';
+  }
+  document.body.dataset.focus = mode;
+  document.title = away ? title + ' | ' + detail : '집중 보증금';
+  byId('focusAlert').hidden = !mode;
+  if (byId('focusState').textContent !== title) byId('focusState').textContent = title;
+  byId('focusDetail').textContent = detail;
+  if (active && screen === 'home') byId('status').textContent = away ? '이탈 중' : '집중 중';
 }
 
 function renderHome() {
@@ -97,7 +129,8 @@ function renderHome() {
   const { loss } = charges(current, now);
   byId('balance').textContent = money(current.deposit - loss);
   byId('deducted').textContent = money(loss);
-  byId('rateDisplay').textContent = money(current.rate);
+  const perSecond = (current.rate / 60).toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+  byId('rateDisplay').textContent = money(current.rate) + ' (초당 ' + perSecond + '원)';
   byId('start').hidden = !!active;
   byId('stop').hidden = byId('pass').hidden = !active;
   byId('pass').disabled = !!active?.passEnd;
@@ -105,9 +138,7 @@ function renderHome() {
   const grace = Math.ceil(((active?.passEnd || 0) - now) / 1000);
   let notice = '등록에서 집중 목표를 변경할 수 있어요.';
   if (active?.away) {
-    const free = Math.ceil((active.away.freeUntil - now) / 1000);
-    notice = free > 0 ? '화면 이탈 중 · 차감까지 ' + clock(free)
-      : loss >= current.deposit ? '남은 보증금이 없어요.' : '보증금 차감 중 · 이 창을 클릭하면 멈춰요.';
+    notice = '이 창을 클릭하면 집중이 재개돼요.';
   } else if (active) {
     notice = grace > 0 ? '긴급 이탈 가능 시간  ' + clock(grace)
       : '다른 탭이나 창으로 이동하면 30초 후부터 초 단위로 차감돼요.';
@@ -125,6 +156,7 @@ function show(name) {
     else tab.removeAttribute('aria-current');
   }
   byId('status').textContent = titles[name];
+  renderFocusAlert();
   if (name === 'home') renderHome();
   if (name === 'list') {
     renderRows(byId('history'), state.history);
@@ -172,7 +204,10 @@ function tick(restored = false) {
   if (!active) return;
   if (Date.now() >= active.end) {
     finish(restored || document.hidden || active.away ? '미확인' : '성공');
-  } else if (screen === 'home') renderHome();
+  } else {
+    renderFocusAlert();
+    if (screen === 'home') renderHome();
+  }
 }
 
 for (const button of document.querySelectorAll('[data-screen]')) {
